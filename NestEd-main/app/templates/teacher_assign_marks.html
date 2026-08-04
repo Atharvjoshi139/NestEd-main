@@ -1,0 +1,476 @@
+{% extends "base_teacher.html" %}
+{% block content %}
+<div class="bg-white p-6 rounded-lg shadow-md">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-2xl font-bold text-gray-800">Assign Marks</h1>
+        <a href="/teacher/students" class="bg-gray-200 text-gray-700 py-2 px-4 rounded hover:bg-gray-300">
+            <i class="fa-solid fa-arrow-left mr-2"></i>Back to Students
+        </a>
+    </div>
+
+    <!-- Tabs Navigation -->
+    <ul class="nav nav-tabs mb-4">
+        <li class="nav-item">
+            <a class="nav-link active" data-bs-toggle="tab" href="#manual">Manual Marks</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" data-bs-toggle="tab" href="#practical">Practical Exam</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" data-bs-toggle="tab" href="#classtest">Class Tests</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" data-bs-toggle="tab" href="#sla">SLA Activities</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" data-bs-toggle="tab" href="#summary">Summary</a>
+        </li>
+    </ul>
+
+    <!-- Tabs Content -->
+    <div class="tab-content">
+        <!-- Manual Marks Tab -->
+        <div id="manual" class="tab-pane fade show active">
+            <div class="mb-3">
+                <button id="add-experiment-btn" class="btn btn-primary">Add Experiment</button>
+            </div>
+            <table class="table table-bordered" id="manual-marks-table">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Enrollment No</th>
+                    <th>Exam Seat No</th>
+                    <th>Student Name</th>
+                    <!-- Experiment columns will be dynamically added here -->
+                </tr>
+                </thead>
+                <tbody id="manual-marks-tbody">
+                <!-- Rows will be dynamically inserted here -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Practical Exam Tab -->
+        <div id="practical" class="tab-pane fade">
+            <table class="table table-bordered">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Enrollment No</th>
+                    <th>Exam Seat No</th>
+                    <th>Student Name</th>
+                    <th>Practical Exam Marks</th>
+                </tr>
+                </thead>
+                <tbody id="practical-marks-tbody">
+                <!-- Rows will be dynamically inserted here -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Class Tests Tab -->
+        <div id="classtest" class="tab-pane fade">
+            <table class="table table-bordered">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Enrollment No</th>
+                    <th>Exam Seat No</th>
+                    <th>Student Name</th>
+                    <th>Class Test 1</th>
+                    <th>Class Test 2</th>
+                    <th>Average</th>
+                </tr>
+                </thead>
+                <tbody id="classtest-marks-tbody">
+                <!-- Rows will be dynamically inserted here -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- SLA Activities Tab -->
+        <div id="sla" class="tab-pane fade">
+            <table class="table table-bordered">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Enrollment No</th>
+                    <th>Exam Seat No</th>
+                    <th>Student Name</th>
+                    <th>Micro Project</th>
+                    <th>Assignment</th>
+                    <th>Other Marks</th>
+                </tr>
+                </thead>
+                <tbody id="sla-marks-tbody">
+                <!-- Rows will be dynamically inserted here -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Summary Tab -->
+        <div id="summary" class="tab-pane fade">
+            <table class="table table-bordered">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Enrollment No</th>
+                    <th>Exam Seat No</th>
+                    <th>Student Name</th>
+                    <th>Manual Marks Avg</th>
+                    <th>Practical Exam</th>
+                    <th>Class Test Avg</th>
+                    <th>SLA Avg</th>
+                    <th>Final Score</th>
+                </tr>
+                </thead>
+                <tbody id="summary-tbody">
+                <!-- Rows will be dynamically inserted here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="toast-container" class="fixed bottom-4 right-4"></div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        let studentsData = [];
+        let experimentCount = 0; // Tracks the number of experiments
+
+        // Show notification toast
+        function showToast(message, type = 'success') {
+            const toastContainer = $('#toast-container');
+            const toast = $(`<div class="p-3 mb-2 rounded-lg text-white ${type === 'success' ? 'bg-green-500' : 'bg-red-500'} shadow-lg animate-fade-in">
+            <div class="flex items-center">
+                <i class="fa-solid ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'} mr-2"></i>
+                <span>${message}</span>
+            </div>
+        </div>`);
+            toastContainer.append(toast);
+            setTimeout(() => {
+                toast.addClass('animate-fade-out');
+                setTimeout(() => toast.remove(), 500);
+            }, 3000);
+        }
+
+        // Fetch all students and their marks
+        async function loadAllData() {
+            try {
+                const students = await fetch('/api/teacher/students').then(res => res.json());
+                studentsData = await Promise.all(students.map(async student => {
+                    const [manual, practical, classTest, sla] = await Promise.all([
+                        fetch(`/api/teacher/students/${student.student_id}/manual_marks`).then(res => res.json()).catch(() => []),
+                        fetch(`/api/teacher/students/${student.student_id}/practical_marks`).then(res => res.json()).catch(() => ({})),
+                        fetch(`/api/teacher/students/${student.student_id}/class_test_marks`).then(res => res.json()).catch(() => ({})),
+                        fetch(`/api/teacher/students/${student.student_id}/sla_marks`).then(res => res.json()).catch(() => ({}))
+                    ]);
+                    return {
+                        ...student,
+                        marks: {
+                            manual: Array.isArray(manual) ? manual : [],
+                            practical: practical.error ? {} : practical,
+                            classTest: classTest.error ? {} : classTest,
+                            sla: sla.error ? {} : sla
+                        }
+                    };
+                }));
+                experimentCount = Math.max(...studentsData.map(s => s.marks.manual.length), 0);
+                renderAllTables();
+            } catch (error) {
+                console.error('Error loading data:', error);
+                showToast('Failed to load data', 'error');
+            }
+        }
+
+        // Render all tables
+        function renderAllTables() {
+            renderManualMarksTable();
+            renderPracticalTable();
+            renderClassTestTable();
+            renderSLATable();
+            renderSummaryTable();
+        }
+
+        function renderManualMarksTable() {
+            const thead = $('#manual-marks-table thead');
+            const tbody = $('#manual-marks-tbody');
+
+            // Clear and re-add headers
+            thead.empty();
+            tbody.empty();
+
+            // Create new table headers
+            let headerRow = `<tr>
+        <th>ID</th>
+        <th>Enrollment No</th>
+        <th>Exam Seat No</th>
+        <th>Name</th>`;
+
+            // Add experiment columns dynamically
+            for (let i = 1; i <= experimentCount; i++) {
+                headerRow += `<th>Exp ${i}</th>`;
+            }
+            headerRow += `</tr>`;
+            thead.append(headerRow);
+
+            // Populate table rows
+            studentsData.forEach(student => {
+                let row = `
+        <tr data-student-id="${student.student_id}">
+            <td>${student.student_id}</td>
+            <td>${student.enrollment_number}</td>
+            <td>${student.exam_seat_number}</td>
+            <td>${student.name}</td>`;
+
+                for (let i = 1; i <= experimentCount; i++) {
+                    const mark = student.marks.manual.find(m => m.experiment_number == i);
+                    const value = mark ? mark.marks_obtained : 'N/A';
+                    row += `<td class="editable" contenteditable="true" data-type="manual" data-experiment="${i}">${value}</td>`;
+                }
+                row += '</tr>';
+                tbody.append(row);
+            });
+        }
+
+
+        // Add new experiment column
+        $('#add-experiment-btn').on('click', function() {
+            experimentCount++;
+            renderManualMarksTable();
+            showToast(`Experiment ${experimentCount} added`);
+        });
+
+        // Render Practical Exam Table
+        function renderPracticalTable() {
+            const tbody = $('#practical-marks-tbody');
+            tbody.empty();
+            studentsData.forEach(student => {
+                const practical = student.marks.practical.practical_exam_marks || 'N/A';
+                const row = `
+                <tr data-student-id="${student.student_id}">
+                    <td>${student.student_id}</td>
+                    <td>${student.enrollment_number}</td>
+                    <td>${student.exam_seat_number}</td>
+                    <td>${student.name}</td>
+                    <td class="editable" contenteditable="true" data-type="practical">${practical}</td>
+                </tr>
+            `;
+                tbody.append(row);
+            });
+        }
+
+        // Render Class Tests Table
+        function renderClassTestTable() {
+            const tbody = $('#classtest-marks-tbody');
+            tbody.empty();
+            studentsData.forEach(student => {
+                const test1 = student.marks.classTest.class_test_1 || 'N/A';
+                const test2 = student.marks.classTest.class_test_2 || 'N/A';
+                const testAvg = student.marks.classTest.average_marks ? student.marks.classTest.average_marks.toFixed(1) : 'N/A';
+                const row = `
+                <tr data-student-id="${student.student_id}">
+                    <td>${student.student_id}</td>
+                    <td>${student.enrollment_number}</td>
+                    <td>${student.exam_seat_number}</td>
+                    <td>${student.name}</td>
+                    <td class="editable" contenteditable="true" data-type="class_test_1">${test1}</td>
+                    <td class="editable" contenteditable="true" data-type="class_test_2">${test2}</td>
+                    <td>${testAvg}</td>
+                </tr>
+            `;
+                tbody.append(row);
+            });
+        }
+
+        // Render SLA Activities Table
+        function renderSLATable() {
+            const tbody = $('#sla-marks-tbody');
+            tbody.empty();
+            studentsData.forEach(student => {
+                const microProject = student.marks.sla.micro_project || 'N/A';
+                const assignment = student.marks.sla.assignment || 'N/A';
+                const otherMarks = student.marks.sla.other_marks || 'N/A';
+                const row = `
+                <tr data-student-id="${student.student_id}">
+                    <td>${student.student_id}</td>
+                    <td>${student.enrollment_number}</td>
+                    <td>${student.exam_seat_number}</td>
+                    <td>${student.name}</td>
+                    <td class="editable" contenteditable="true" data-type="micro_project">${microProject}</td>
+                    <td class="editable" contenteditable="true" data-type="assignment">${assignment}</td>
+                    <td class="editable" contenteditable="true" data-type="other_marks">${otherMarks}</td>
+                </tr>
+            `;
+                tbody.append(row);
+            });
+        }
+
+        // Render Summary Table
+        function renderSummaryTable() {
+            const tbody = $('#summary-tbody');
+            tbody.empty();
+            studentsData.forEach(student => {
+                const manualAvg = student.marks.manual.length > 0
+                    ? (student.marks.manual.reduce((sum, m) => sum + m.marks_obtained, 0) / student.marks.manual.length).toFixed(1)
+                    : 'N/A';
+                const practical = student.marks.practical.practical_exam_marks || 'N/A';
+                const testAvg = student.marks.classTest.average_marks ? student.marks.classTest.average_marks.toFixed(1) : 'N/A';
+                const slaAvg = student.marks.sla.micro_project && student.marks.sla.assignment && student.marks.sla.other_marks
+                    ? ((parseFloat(student.marks.sla.micro_project) + parseFloat(student.marks.sla.assignment) + parseFloat(student.marks.sla.other_marks)) / 3).toFixed(1)
+                    : 'N/A';
+                const finalScore = calculateFinalScore(student);
+                const row = `
+                <tr>
+                    <td>${student.student_id}</td>
+                    <td>${student.enrollment_number}</td>
+                    <td>${student.exam_seat_number}</td>
+                    <td>${student.name}</td>
+                    <td>${manualAvg}</td>
+                    <td>${practical}</td>
+                    <td>${testAvg}</td>
+                    <td>${slaAvg}</td>
+                    <td>${finalScore}</td>
+                </tr>
+            `;
+                tbody.append(row);
+            });
+        }
+
+        // Calculate final score
+        function calculateFinalScore(student) {
+            const manualAvg = student.marks.manual.length > 0
+                ? student.marks.manual.reduce((sum, m) => sum + m.marks_obtained, 0) / student.marks.manual.length
+                : 0;
+            const practical = parseFloat(student.marks.practical.practical_exam_marks) || 0;
+            const testAvg = student.marks.classTest.average_marks || 0;
+            const slaAvg = student.marks.sla.micro_project && student.marks.sla.assignment && student.marks.sla.other_marks
+                ? (parseFloat(student.marks.sla.micro_project) + parseFloat(student.marks.sla.assignment) + parseFloat(student.marks.sla.other_marks)) / 3
+                : 0;
+            const components = [manualAvg, practical, testAvg, slaAvg].filter(val => val > 0);
+            return components.length > 0 ? (components.reduce((sum, val) => sum + val, 0) / components.length).toFixed(1) : 'N/A';
+        }
+
+        // Handle inline editing
+        $('.tab-content').on('focusin', 'td[contenteditable="true"]', function() {
+            $(this).data('original-value', $(this).text());
+        }).on('focusout', 'td[contenteditable="true"]', function() {
+            const $cell = $(this);
+            const originalValue = $cell.data('original-value');
+            const newValue = $cell.text().trim();
+            if (newValue !== originalValue && newValue !== 'N/A') {
+                const studentId = $cell.closest('tr').data('student-id');
+                const type = $cell.data('type');
+                const experiment = $cell.data('experiment');
+                saveMark(studentId, type, newValue, experiment);
+            }
+        });
+
+        // Save mark changes
+        async function saveMark(studentId, type, value, experiment = null) {
+            const student = studentsData.find(s => s.student_id == studentId);
+            if (!student) return;
+
+            try {
+                if (type === 'manual') {
+                    const existingMark = student.marks.manual.find(m => m.experiment_number == experiment);
+                    const method = existingMark ? 'PUT' : 'POST';
+                    const url = existingMark
+                        ? `/api/teacher/manual_marks/${existingMark.manual_marks_id}`
+                        : `/api/teacher/students/${studentId}/manual_marks`;
+                    const body = existingMark
+                        ? { marks_obtained: value }
+                        : { experiment_number: experiment, marks_obtained: value };
+                    const response = await fetch(url, {
+                        method: method,
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+                    const data = await response.json();
+                    if (data.success) {
+                        if (!existingMark) {
+                            student.marks.manual.push({
+                                manual_marks_id: data.manual_marks_id,
+                                experiment_number: experiment,
+                                marks_obtained: parseFloat(value)
+                            });
+                        } else {
+                            existingMark.marks_obtained = parseFloat(value);
+                        }
+                        showToast('Manual mark updated');
+                    } else {
+                        throw new Error('Failed to update manual mark');
+                    }
+                } else if (type === 'practical') {
+                    const response = await fetch(`/api/teacher/students/${studentId}/practical_marks`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ practical_exam_marks: value })
+                    });
+                    const data = await response.json();
+                    if (data.success) {
+                        student.marks.practical.practical_exam_marks = value;
+                        showToast('Practical marks updated');
+                    } else {
+                        throw new Error('Failed to update practical marks');
+                    }
+                } else if (type === 'class_test_1' || type === 'class_test_2') {
+                    let test1 = student.marks.classTest.class_test_1 || 0; // Default to 0 if missing
+                    let test2 = student.marks.classTest.class_test_2 || 0;
+
+                    if (type === 'class_test_1') {
+                        test1 = parseFloat(value);  // Ensure it's a number
+                    } else if (type === 'class_test_2') {
+                        test2 = parseFloat(value);  // Ensure it's a number
+                    }
+
+                    const average = (parseFloat(test1) + parseFloat(test2)) / 2;
+
+                    const response = await fetch(`/api/teacher/students/${studentId}/class_test_marks`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            class_test_1: test1,
+                            class_test_2: test2,
+                            average_marks: average
+                        })
+                    });
+
+                    const data = await response.json();
+                    if (data.success) {
+                        student.marks.classTest.class_test_1 = test1;
+                        student.marks.classTest.class_test_2 = test2;
+                        student.marks.classTest.average_marks = average;
+                        showToast('Class test marks updated');
+                    } else {
+                        throw new Error('Failed to update class test marks');
+                    }
+                } else if (['micro_project', 'assignment', 'other_marks'].includes(type)) {
+                    student.marks.sla[type] = value;
+                    const response = await fetch(`/api/teacher/students/${studentId}/sla_marks`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(student.marks.sla)
+                    });
+                    const data = await response.json();
+                    if (data.success) {
+                        showToast('SLA marks updated');
+                    } else {
+                        throw new Error('Failed to update SLA marks');
+                    }
+                }
+                renderAllTables();
+            } catch (error) {
+                console.error(error);
+                showToast(error.message || 'Failed to save mark', 'error');
+            }
+        }
+
+        // Initial load
+        loadAllData();
+    });
+</script>
+{% endblock %}
